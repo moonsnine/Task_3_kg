@@ -22,6 +22,7 @@ public class ObjReader {
 		}
 
 		Model result = new Model();
+		ArrayList<Integer> polygonLines = new ArrayList<>();
 
 		int lineInd = 0;
 		Scanner scanner = new Scanner(fileContent);
@@ -55,7 +56,10 @@ public class ObjReader {
 				case OBJ_VERTEX_TOKEN -> result.vertices.add(parseVertex(wordsInLine, lineInd));
 				case OBJ_TEXTURE_TOKEN -> result.textureVertices.add(parseTextureVertex(wordsInLine, lineInd));
 				case OBJ_NORMAL_TOKEN -> result.normals.add(parseNormal(wordsInLine, lineInd));
-				case OBJ_FACE_TOKEN -> result.polygons.add(parseFace(wordsInLine, lineInd));
+				case OBJ_FACE_TOKEN -> {
+					result.polygons.add(parseFace(wordsInLine, result, lineInd));
+					polygonLines.add(lineInd);
+				}
 				default -> {}
 			}
 		}
@@ -66,8 +70,24 @@ public class ObjReader {
 		if (result.polygons.isEmpty()) {
 			throw new ObjReaderException("The model does not contain polygons.", 0);
 		}
+		checkPolygonAttributes(result.polygons, polygonLines);
 
 		return result;
+	}
+
+	private static void checkPolygonAttributes(ArrayList<Polygon> polygons, ArrayList<Integer> lines) {
+		boolean hasTextureIndices = !polygons.get(0).getTextureVertexIndices().isEmpty();
+		boolean hasNormalIndices = !polygons.get(0).getNormalIndices().isEmpty();
+
+		for (int i = 1; i < polygons.size(); i++) {
+			Polygon polygon = polygons.get(i);
+			if (hasTextureIndices != !polygon.getTextureVertexIndices().isEmpty()) {
+				throw new ObjReaderException("Polygons have inconsistent texture indices.", lines.get(i));
+			}
+			if (hasNormalIndices != !polygon.getNormalIndices().isEmpty()) {
+				throw new ObjReaderException("Polygons have inconsistent normal indices.", lines.get(i));
+			}
+		}
 	}
 
 	// Всем методам кроме основного я поставил модификатор доступа protected, чтобы обращаться к ним в тестах
@@ -116,58 +136,74 @@ public class ObjReader {
 		}
 	}
 
-	protected static Polygon parseFace(final ArrayList<String> wordsInLineWithoutToken, int lineInd) {
-		ArrayList<Integer> onePolygonVertexIndices = new ArrayList<Integer>();
-		ArrayList<Integer> onePolygonTextureVertexIndices = new ArrayList<Integer>();
-		ArrayList<Integer> onePolygonNormalIndices = new ArrayList<Integer>();
-
-		for (String s : wordsInLineWithoutToken) {
-			parseFaceWord(s, onePolygonVertexIndices, onePolygonTextureVertexIndices, onePolygonNormalIndices, lineInd);
+	protected static Polygon parseFace(final ArrayList<String> faceWords, Model model, int lineInd) {
+		if (faceWords.size() < 3) {
+			throw new ObjReaderException("A polygon must have at least three vertices.", lineInd);
 		}
 
-		Polygon result = new Polygon();
-		result.setVertexIndices(onePolygonVertexIndices);
-		result.setTextureVertexIndices(onePolygonTextureVertexIndices);
-		result.setNormalIndices(onePolygonNormalIndices);
-		return result;
-	}
+		ArrayList<Integer> vertexIndices = new ArrayList<>();
+		ArrayList<Integer> textureIndices = new ArrayList<>();
+		ArrayList<Integer> normalIndices = new ArrayList<>();
+		Boolean hasTextureIndices = null;
+		Boolean hasNormalIndices = null;
 
-	// Обратите внимание, что для чтения полигонов я выделил еще один вспомогательный метод.
-	// Это бывает очень полезно и с точки зрения структурирования алгоритма в голове, и с точки зрения тестирования.
-	// В радикальных случаях не бойтесь выносить в отдельные методы и тестировать код из одной-двух строчек.
-	protected static void parseFaceWord(
-			String wordInLine,
-			ArrayList<Integer> onePolygonVertexIndices,
-			ArrayList<Integer> onePolygonTextureVertexIndices,
-			ArrayList<Integer> onePolygonNormalIndices,
-			int lineInd) {
-		try {
-			String[] wordIndices = wordInLine.split("/");
-			switch (wordIndices.length) {
-				case 1 -> {
-					onePolygonVertexIndices.add(Integer.parseInt(wordIndices[0]) - 1);
-				}
-				case 2 -> {
-					onePolygonVertexIndices.add(Integer.parseInt(wordIndices[0]) - 1);
-					onePolygonTextureVertexIndices.add(Integer.parseInt(wordIndices[1]) - 1);
-				}
-				case 3 -> {
-					onePolygonVertexIndices.add(Integer.parseInt(wordIndices[0]) - 1);
-					onePolygonNormalIndices.add(Integer.parseInt(wordIndices[2]) - 1);
-					if (!wordIndices[1].equals("")) {
-						onePolygonTextureVertexIndices.add(Integer.parseInt(wordIndices[1]) - 1);
-					}
-				}
-				default -> {
-					throw new ObjReaderException("Invalid element size.", lineInd);
-				}
+		for (String faceWord : faceWords) {
+			String[] indices = faceWord.split("/", -1);
+			if (indices.length > 3 || indices[0].isEmpty()) {
+				throw new ObjReaderException("Invalid face element: " + faceWord + ".", lineInd);
 			}
 
-		} catch(NumberFormatException e) {
-			throw new ObjReaderException("Failed to parse int value.", lineInd);
+			boolean hasTexture = indices.length >= 2 && !indices[1].isEmpty();
+			boolean hasNormal = indices.length == 3 && !indices[2].isEmpty();
+			if (indices.length == 2 && !hasTexture) {
+				throw new ObjReaderException("Texture index is missing in " + faceWord + ".", lineInd);
+			}
+			if (indices.length == 3 && !hasNormal) {
+				throw new ObjReaderException("Normal index is missing in " + faceWord + ".", lineInd);
+			}
 
-		} catch(IndexOutOfBoundsException e) {
-			throw new ObjReaderException("Too few arguments.", lineInd);
+			if (hasTextureIndices != null && hasTextureIndices != hasTexture) {
+				throw new ObjReaderException("Polygon has inconsistent texture indices.", lineInd);
+			}
+			if (hasNormalIndices != null && hasNormalIndices != hasNormal) {
+				throw new ObjReaderException("Polygon has inconsistent normal indices.", lineInd);
+			}
+			hasTextureIndices = hasTexture;
+			hasNormalIndices = hasNormal;
+
+			vertexIndices.add(parseIndex(indices[0], model.vertices.size(), "vertex", lineInd));
+			if (hasTexture) {
+				textureIndices.add(parseIndex(indices[1], model.textureVertices.size(),
+						"texture vertex", lineInd));
+			}
+			if (hasNormal) {
+				normalIndices.add(parseIndex(indices[2], model.normals.size(), "normal", lineInd));
+			}
 		}
+
+		Polygon polygon = new Polygon();
+		polygon.setVertexIndices(vertexIndices);
+		polygon.setTextureVertexIndices(textureIndices);
+		polygon.setNormalIndices(normalIndices);
+		return polygon;
+	}
+
+	private static int parseIndex(String text, int availableCount, String elementName, int lineInd) {
+		final int fileIndex;
+		try {
+			fileIndex = Integer.parseInt(text);
+		} catch (NumberFormatException exception) {
+			throw new ObjReaderException("Invalid " + elementName + " index: " + text + ".", lineInd);
+		}
+
+		if (fileIndex == 0) {
+			throw new ObjReaderException("OBJ indices cannot be zero.", lineInd);
+		}
+
+		int zeroBasedIndex = fileIndex > 0 ? fileIndex - 1 : availableCount + fileIndex;
+		if (zeroBasedIndex < 0 || zeroBasedIndex >= availableCount) {
+			throw new ObjReaderException(elementName + " index is outside the available range.", lineInd);
+		}
+		return zeroBasedIndex;
 	}
 }

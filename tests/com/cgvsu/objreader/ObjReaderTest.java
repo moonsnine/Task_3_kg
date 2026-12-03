@@ -94,7 +94,7 @@ class ObjReaderTest {
     @Test
     public void testReadRejectsFileWithoutVertices() {
         ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
-                () -> ObjReader.read("f 1 2 3\n"));
+                () -> ObjReader.read("# empty OBJ file\n"));
         Assertions.assertEquals("Error parsing OBJ file on line: 0. The model does not contain vertices.",
                 exception.getMessage());
     }
@@ -104,6 +104,85 @@ class ObjReaderTest {
         ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
                 () -> ObjReader.read("v 0 0 0\nv 1 0 0\nv 0 1 0\n"));
         Assertions.assertEquals("Error parsing OBJ file on line: 0. The model does not contain polygons.",
+                exception.getMessage());
+    }
+
+    @Test
+    public void testFaceUsesZeroBasedVertexIndices() {
+        Model model = ObjReader.read("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+
+        Assertions.assertEquals(Arrays.asList(0, 1, 2), model.polygons.get(0).getVertexIndices());
+    }
+
+    @Test
+    public void testFaceSupportsNegativeRelativeIndices() {
+        Model model = ObjReader.read("v 0 0 0\nv 1 0 0\nv 0 1 0\nf -3 -2 -1\n");
+
+        Assertions.assertEquals(Arrays.asList(0, 1, 2), model.polygons.get(0).getVertexIndices());
+    }
+
+    @Test
+    public void testFaceSupportsTextureCoordinatesAndNormals() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+                + "vt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\n"
+                + "f 1/1/1 2/2/1 3/3/1\n";
+
+        Model model = ObjReader.read(content);
+
+        Assertions.assertEquals(Arrays.asList(0, 1, 2), model.polygons.get(0).getTextureVertexIndices());
+        Assertions.assertEquals(Arrays.asList(0, 0, 0), model.polygons.get(0).getNormalIndices());
+    }
+
+    @Test
+    public void testFaceSupportsNormalsWithoutTextureCoordinates() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\n"
+                + "f 1//1 2//1 3//1\n";
+
+        Model model = ObjReader.read(content);
+
+        Assertions.assertTrue(model.polygons.get(0).getTextureVertexIndices().isEmpty());
+        Assertions.assertEquals(Arrays.asList(0, 0, 0), model.polygons.get(0).getNormalIndices());
+    }
+
+    @Test
+    public void testFaceRejectsZeroIndex() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 0 2 3\n";
+        ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
+                () -> ObjReader.read(content));
+
+        Assertions.assertEquals("Error parsing OBJ file on line: 4. OBJ indices cannot be zero.",
+                exception.getMessage());
+    }
+
+    @Test
+    public void testFaceRejectsOutOfRangeIndex() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4\n";
+        ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
+                () -> ObjReader.read(content));
+
+        Assertions.assertEquals("Error parsing OBJ file on line: 4. vertex index is outside the available range.",
+                exception.getMessage());
+    }
+
+    @Test
+    public void testFaceRejectsPolygonWithTooFewVertices() {
+        String content = "v 0 0 0\nv 1 0 0\nf 1 2\n";
+        ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
+                () -> ObjReader.read(content));
+
+        Assertions.assertEquals("Error parsing OBJ file on line: 3. A polygon must have at least three vertices.",
+                exception.getMessage());
+    }
+
+    @Test
+    public void testReadRejectsPolygonsWithDifferentTextureData() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+                + "vt 0 0\nvt 1 0\nvt 0 1\n"
+                + "f 1/1 2/2 3/3\nf 1 2 3\n";
+        ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
+                () -> ObjReader.read(content));
+
+        Assertions.assertEquals("Error parsing OBJ file on line: 8. Polygons have inconsistent texture indices.",
                 exception.getMessage());
     }
 }
