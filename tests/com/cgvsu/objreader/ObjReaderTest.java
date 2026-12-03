@@ -13,7 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-class ObjReaderTest {
+class       ObjReaderTest {
 
     @TempDir
     Path temporaryDirectory;
@@ -213,5 +213,81 @@ class ObjReaderTest {
                 () -> ObjReader.readFromFile(missingFile));
 
         Assertions.assertTrue(exception.getMessage().contains(missingFile.toString()));
+    }
+
+    @Test
+    public void testNegativeTextureAndNormalIndices() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+                + "vt 0 0\nvt 1 0\nvt 0 1\n"
+                + "vn 0 0 1\n"
+                + "f -3/-3/-1 -2/-2/-1 -1/-1/-1\n";
+
+        Model model = ObjReader.read(content);
+
+        Assertions.assertEquals(Arrays.asList(0, 1, 2),
+                model.polygons.get(0).getTextureVertexIndices());
+        Assertions.assertEquals(Arrays.asList(0, 0, 0),
+                model.polygons.get(0).getNormalIndices());
+    }
+
+    @Test
+    public void testFaceCanUseTextureCoordinatesWithoutNormals() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+                + "vt 0 0\nvt 1 0\nvt 0 1\n"
+                + "f 1/1 2/2 3/3\n";
+
+        Model model = ObjReader.read(content);
+
+        Assertions.assertEquals(Arrays.asList(0, 1, 2),
+                model.polygons.get(0).getTextureVertexIndices());
+        Assertions.assertTrue(model.polygons.get(0).getNormalIndices().isEmpty());
+    }
+
+    @Test
+    public void testFaceRejectsNegativeTextureIndexOutsideRange() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+                + "vt 0 0\nvt 1 0\nvt 0 1\n"
+                + "f 1/-4 2/-2 3/-1\n";
+        ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
+                () -> ObjReader.read(content));
+
+        Assertions.assertEquals("Error parsing OBJ file on line: 7. texture vertex index is outside the available range.",
+                exception.getMessage());
+    }
+
+    @Test
+    public void testFaceRejectsMissingNormalIndex() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+                + "vt 0 0\nvt 1 0\nvt 0 1\n"
+                + "vn 0 0 1\n"
+                + "f 1/1/ 2/2/1 3/3/1\n";
+        ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
+                () -> ObjReader.read(content));
+
+        Assertions.assertEquals("Error parsing OBJ file on line: 8. Normal index is missing in 1/1/.",
+                exception.getMessage());
+    }
+
+    @Test
+    public void testFaceRejectsMixedTextureIndices() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+                + "vt 0 0\nvt 1 0\nvt 0 1\n"
+                + "f 1/1 2 3/3\n";
+        ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
+                () -> ObjReader.read(content));
+
+        Assertions.assertEquals("Error parsing OBJ file on line: 7. Polygon has inconsistent texture indices.",
+                exception.getMessage());
+    }
+
+    @Test
+    public void testReadRejectsPolygonsWithDifferentNormalData() {
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\n"
+                + "f 1//1 2//1 3//1\nf 1 2 3\n";
+        ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
+                () -> ObjReader.read(content));
+
+        Assertions.assertEquals("Error parsing OBJ file on line: 6. Polygons have inconsistent normal indices.",
+                exception.getMessage());
     }
 }
