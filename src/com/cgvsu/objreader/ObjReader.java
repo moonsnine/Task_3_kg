@@ -5,6 +5,10 @@ import com.cgvsu.math.Vector3f;
 import com.cgvsu.model.Model;
 import com.cgvsu.model.Polygon;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Scanner;
@@ -15,6 +19,20 @@ public class ObjReader {
 	private static final String OBJ_TEXTURE_TOKEN = "vt";
 	private static final String OBJ_NORMAL_TOKEN = "vn";
 	private static final String OBJ_FACE_TOKEN = "f";
+
+	public static Model readFromFile(Path filePath) {
+		if (filePath == null) {
+			throw new ObjReaderException("File path is null.", 0);
+		}
+
+		try {
+			String fileContent = Files.readString(filePath, StandardCharsets.UTF_8);
+			return read(fileContent);
+		} catch (IOException exception) {
+			throw new ObjReaderException("Cannot read file '" + filePath + "': "
+					+ exception.getMessage(), 0);
+		}
+	}
 
 	public static Model read(String fileContent) {
 		if (fileContent == null) {

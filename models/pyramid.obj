@@ -1,0 +1,14 @@
+# A small pyramid model for checking the OBJ reader.
+o Pyramid
+v 0 0 0
+v 2 0 0
+v 2 0 2
+v 0 0 2
+v 1 1 1
+
+# The base uses relative vertex indices.
+f -5 -4 -3 -2
+f 1 2 5
+f 2 3 5
+f 3 4 5
+f 4 1 5

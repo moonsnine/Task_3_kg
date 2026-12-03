@@ -4,11 +4,19 @@ import com.cgvsu.math.Vector3f;
 import com.cgvsu.model.Model;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 
 class ObjReaderTest {
+
+    @TempDir
+    Path temporaryDirectory;
 
     @Test
     public void testParseVertex01() {
@@ -184,5 +192,26 @@ class ObjReaderTest {
 
         Assertions.assertEquals("Error parsing OBJ file on line: 8. Polygons have inconsistent texture indices.",
                 exception.getMessage());
+    }
+
+    @Test
+    public void testReadFromFileSupportsSpacesAndCyrillicPath() throws IOException {
+        Path filePath = temporaryDirectory.resolve("модель с пробелом.obj");
+        String content = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+        Files.writeString(filePath, content, StandardCharsets.UTF_8);
+
+        Model model = ObjReader.readFromFile(filePath);
+
+        Assertions.assertEquals(3, model.vertices.size());
+        Assertions.assertEquals(1, model.polygons.size());
+    }
+
+    @Test
+    public void testReadFromFileReportsMissingFile() {
+        Path missingFile = temporaryDirectory.resolve("нет такого файла.obj");
+        ObjReaderException exception = Assertions.assertThrows(ObjReaderException.class,
+                () -> ObjReader.readFromFile(missingFile));
+
+        Assertions.assertTrue(exception.getMessage().contains(missingFile.toString()));
     }
 }
