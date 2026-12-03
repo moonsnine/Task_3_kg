@@ -17,21 +17,30 @@ public class ObjReader {
 	private static final String OBJ_FACE_TOKEN = "f";
 
 	public static Model read(String fileContent) {
+		if (fileContent == null) {
+			throw new ObjReaderException("File content is null.", 0);
+		}
+
 		Model result = new Model();
 
 		int lineInd = 0;
 		Scanner scanner = new Scanner(fileContent);
 		while (scanner.hasNextLine()) {
-			final String line = scanner.nextLine();
-			ArrayList<String> wordsInLine = new ArrayList<String>(Arrays.asList(line.split("\\s+")));
-			if (wordsInLine.isEmpty()) {
+			++lineInd;
+			String line = scanner.nextLine();
+			int commentStart = line.indexOf('#');
+			if (commentStart >= 0) {
+				line = line.substring(0, commentStart);
+			}
+			line = line.trim();
+			if (line.isEmpty()) {
 				continue;
 			}
+			ArrayList<String> wordsInLine = new ArrayList<>(Arrays.asList(line.split("\\s+")));
 
 			final String token = wordsInLine.get(0);
 			wordsInLine.remove(0);
 
-			++lineInd;
 			switch (token) {
 				// Для структур типа вершин методы написаны так, чтобы ничего не знать о внешней среде.
 				// Они принимают только то, что им нужно для работы, а возвращают только то, что могут создать.
@@ -51,51 +60,59 @@ public class ObjReader {
 			}
 		}
 
+		if (result.vertices.isEmpty()) {
+			throw new ObjReaderException("The model does not contain vertices.", 0);
+		}
+		if (result.polygons.isEmpty()) {
+			throw new ObjReaderException("The model does not contain polygons.", 0);
+		}
+
 		return result;
 	}
 
 	// Всем методам кроме основного я поставил модификатор доступа protected, чтобы обращаться к ним в тестах
 	protected static Vector3f parseVertex(final ArrayList<String> wordsInLineWithoutToken, int lineInd) {
-		try {
-			return new Vector3f(
-					Float.parseFloat(wordsInLineWithoutToken.get(0)),
-					Float.parseFloat(wordsInLineWithoutToken.get(1)),
-					Float.parseFloat(wordsInLineWithoutToken.get(2)));
-
-		} catch(NumberFormatException e) {
-			throw new ObjReaderException("Failed to parse float value.", lineInd);
-
-		} catch(IndexOutOfBoundsException e) {
-			throw new ObjReaderException("Too few vertex arguments.", lineInd);
-		}
+		checkArgumentCount(wordsInLineWithoutToken, 3, "vertex", lineInd);
+		return new Vector3f(
+				parseFloat(wordsInLineWithoutToken.get(0), lineInd),
+				parseFloat(wordsInLineWithoutToken.get(1), lineInd),
+				parseFloat(wordsInLineWithoutToken.get(2), lineInd));
 	}
 
 	protected static Vector2f parseTextureVertex(final ArrayList<String> wordsInLineWithoutToken, int lineInd) {
-		try {
-			return new Vector2f(
-					Float.parseFloat(wordsInLineWithoutToken.get(0)),
-					Float.parseFloat(wordsInLineWithoutToken.get(1)));
-
-		} catch(NumberFormatException e) {
-			throw new ObjReaderException("Failed to parse float value.", lineInd);
-
-		} catch(IndexOutOfBoundsException e) {
-			throw new ObjReaderException("Too few texture vertex arguments.", lineInd);
-		}
+		checkArgumentCount(wordsInLineWithoutToken, 2, "texture vertex", lineInd);
+		return new Vector2f(
+				parseFloat(wordsInLineWithoutToken.get(0), lineInd),
+				parseFloat(wordsInLineWithoutToken.get(1), lineInd));
 	}
 
 	protected static Vector3f parseNormal(final ArrayList<String> wordsInLineWithoutToken, int lineInd) {
+		checkArgumentCount(wordsInLineWithoutToken, 3, "normal", lineInd);
+		return new Vector3f(
+				parseFloat(wordsInLineWithoutToken.get(0), lineInd),
+				parseFloat(wordsInLineWithoutToken.get(1), lineInd),
+				parseFloat(wordsInLineWithoutToken.get(2), lineInd));
+	}
+
+	private static void checkArgumentCount(ArrayList<String> arguments, int expectedCount,
+	                                      String elementName, int lineInd) {
+		if (arguments.size() < expectedCount) {
+			throw new ObjReaderException("Too few " + elementName + " arguments.", lineInd);
+		}
+		if (arguments.size() > expectedCount) {
+			throw new ObjReaderException("Too many " + elementName + " arguments.", lineInd);
+		}
+	}
+
+	private static float parseFloat(String value, int lineInd) {
 		try {
-			return new Vector3f(
-					Float.parseFloat(wordsInLineWithoutToken.get(0)),
-					Float.parseFloat(wordsInLineWithoutToken.get(1)),
-					Float.parseFloat(wordsInLineWithoutToken.get(2)));
-
-		} catch(NumberFormatException e) {
+			float parsedValue = Float.parseFloat(value);
+			if (Float.isNaN(parsedValue) || Float.isInfinite(parsedValue)) {
+				throw new NumberFormatException();
+			}
+			return parsedValue;
+		} catch (NumberFormatException exception) {
 			throw new ObjReaderException("Failed to parse float value.", lineInd);
-
-		} catch(IndexOutOfBoundsException e) {
-			throw new ObjReaderException("Too few normal arguments.", lineInd);
 		}
 	}
 
